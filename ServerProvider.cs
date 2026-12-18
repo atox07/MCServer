@@ -83,14 +83,14 @@ public static class ServerProvider
     //  (everything after the -Xms/-Xmx flags)
     // =====================================================================
 
-    public static Task<string> PrepareAsync(ServerType type, string version, string dir, IProgress<string> log) => type switch
+    public static Task<string> PrepareAsync(ServerType type, string version, string dir, string java, IProgress<string> log) => type switch
     {
         ServerType.Vanilla => PrepareVanilla(version, dir, log),
         ServerType.Paper => PreparePaper(version, dir, log),
         ServerType.Purpur => PreparePurpur(version, dir, log),
         ServerType.Fabric => PrepareFabric(version, dir, log),
-        ServerType.Forge => PrepareForge(version, dir, log),
-        ServerType.Spigot => PrepareSpigot(version, dir, log),
+        ServerType.Forge => PrepareForge(version, dir, java, log),
+        ServerType.Spigot => PrepareSpigot(version, dir, java, log),
         _ => throw new NotSupportedException()
     };
 
@@ -167,7 +167,7 @@ public static class ServerProvider
     }
 
     // ---- Forge (runs the official installer) ----
-    private static async Task<string> PrepareForge(string mc, string dir, IProgress<string> log)
+    private static async Task<string> PrepareForge(string mc, string dir, string java, IProgress<string> log)
     {
         string forgeVer;
         using (var d = await GetJson(ForgePromos))
@@ -186,7 +186,7 @@ public static class ServerProvider
         await Download($"https://maven.minecraftforge.net/net/minecraftforge/forge/{full}/forge-{full}-installer.jar", installer, log);
 
         log.Report("Running the Forge installer (this can take a few minutes)...");
-        await RunJava(dir, $"-jar \"{Path.GetFileName(installer)}\" --installServer", log);
+        await RunJava(java, dir, $"-jar \"{Path.GetFileName(installer)}\" --installServer", log);
 
         return FindForgeLaunch(dir, full)
                ?? throw new Exception("Forge installed, but the launch files were not found.");
@@ -208,7 +208,7 @@ public static class ServerProvider
     }
 
     // ---- Spigot (compiled locally with BuildTools) ----
-    private static async Task<string> PrepareSpigot(string version, string dir, IProgress<string> log)
+    private static async Task<string> PrepareSpigot(string version, string dir, string java, IProgress<string> log)
     {
         string jar = $"spigot-{version}.jar";
         string path = Path.Combine(dir, jar);
@@ -221,7 +221,7 @@ public static class ServerProvider
         await Download("https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar", tools, log);
 
         log.Report("Running BuildTools. Spigot is compiled on your PC: this takes 3-10 minutes, please wait...");
-        await RunJava(work, $"-jar BuildTools.jar --rev {version}", log);
+        await RunJava(java, work, $"-jar BuildTools.jar --rev {version}", log);
 
         string built = Path.Combine(work, jar);
         if (!File.Exists(built))
@@ -234,6 +234,22 @@ public static class ServerProvider
     // =====================================================================
     //  HELPERS
     // =====================================================================
+
+    /// <summary>Java major version Mojang says this Minecraft version needs (8 if not specified).</summary>
+    public static async Task<int> GetMojangJavaMajorAsync(string version)
+    {
+        string? url;
+        using (var m = await GetJson(MojangManifest))
+        {
+            url = m.RootElement.GetProperty("versions").EnumerateArray()
+                .First(v => v.GetProperty("id").GetString() == version)
+                .GetProperty("url").GetString();
+        }
+        using var vj = await GetJson(url!);
+        return vj.RootElement.TryGetProperty("javaVersion", out var jv)
+            ? jv.GetProperty("majorVersion").GetInt32()
+            : 8;
+    }
 
     private static async Task<JsonDocument> GetJson(string url)
     {
@@ -255,9 +271,9 @@ public static class ServerProvider
         log.Report($"Saved {Path.GetFileName(path)}");
     }
 
-    private static async Task RunJava(string dir, string args, IProgress<string> log)
+    private static async Task RunJava(string java, string dir, string args, IProgress<string> log)
     {
-        var psi = new ProcessStartInfo("java", args)
+        var psi = new ProcessStartInfo(java, args)
         {
             WorkingDirectory = dir,
             UseShellExecute = false,

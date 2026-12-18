@@ -1,12 +1,13 @@
 <Window x:Class="MCLauncher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Minecraft Server Launcher" Height="680" Width="860"
-        MinHeight="560" MinWidth="720"
+        Title="Minecraft Server Launcher" Height="720" Width="880"
+        MinHeight="600" MinWidth="740"
         Loaded="Window_Loaded" Closing="Window_Closing">
 
     <Grid Margin="14">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -21,12 +22,32 @@
             <TextBlock Text="Server type:" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <ComboBox x:Name="TypeBox" Width="140" SelectionChanged="TypeBox_SelectionChanged"/>
             <TextBlock Text="Version:" VerticalAlignment="Center" Margin="20,0,8,0"/>
-            <ComboBox x:Name="VersionBox" Width="160"/>
+            <ComboBox x:Name="VersionBox" Width="160" SelectionChanged="VersionBox_SelectionChanged"/>
             <TextBlock x:Name="LoadingText" Text="" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="Gray"/>
         </StackPanel>
 
-        <!-- Server folder -->
+        <!-- Java -->
         <Grid Grid.Row="1" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Java:" VerticalAlignment="Top" Margin="0,3,8,0"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="JavaStatus" TextWrapping="Wrap" Text="Scanning for Java..."/>
+                <TextBlock x:Name="JavaHelp" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,2,0,0">
+                    <Hyperlink x:Name="JavaLink" RequestNavigate="Link_Navigate"><Run x:Name="JavaLinkRun" Text="Download Java"/></Hyperlink>
+                    <Run Text=" - install it, then click Re-scan. Tip: in the installer, untick &quot;Modify PATH variable&quot; so your other Java stays the default."/>
+                </TextBlock>
+            </StackPanel>
+            <Button x:Name="RescanBtn" Grid.Column="2" Content="Re-scan" Padding="12,3" Margin="8,0,0,0" VerticalAlignment="Top" Click="Rescan_Click"/>
+            <Button x:Name="ChooseJavaBtn" Grid.Column="3" Content="Choose manually..." Padding="12,3" Margin="8,0,0,0" VerticalAlignment="Top" Click="ChooseJava_Click"/>
+        </Grid>
+
+        <!-- Server folder -->
+        <Grid Grid.Row="2" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -38,7 +59,7 @@
         </Grid>
 
         <!-- RAM -->
-        <StackPanel Grid.Row="2" Margin="0,0,0,10">
+        <StackPanel Grid.Row="3" Margin="0,0,0,10">
             <Grid>
                 <TextBlock Text="Memory (RAM) allocated to the server" FontWeight="SemiBold"/>
                 <TextBlock x:Name="RamLabel" HorizontalAlignment="Right"/>
@@ -49,15 +70,15 @@
         </StackPanel>
 
         <!-- EULA -->
-        <CheckBox x:Name="EulaCheck" Grid.Row="3" Margin="0,0,0,10" VerticalContentAlignment="Center">
+        <CheckBox x:Name="EulaCheck" Grid.Row="4" Margin="0,0,0,10" VerticalContentAlignment="Center">
             <TextBlock>
                 I have read and accept the
-                <Hyperlink NavigateUri="https://aka.ms/MinecraftEULA" RequestNavigate="Eula_Navigate">Minecraft EULA</Hyperlink>
+                <Hyperlink NavigateUri="https://aka.ms/MinecraftEULA" RequestNavigate="Link_Navigate">Minecraft EULA</Hyperlink>
             </TextBlock>
         </CheckBox>
 
         <!-- Buttons -->
-        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,10">
+        <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,0,0,10">
             <Button x:Name="StartBtn" Content="Start server" Padding="18,6" Click="Start_Click" FontWeight="SemiBold"/>
             <Button x:Name="StopBtn" Content="Stop" Padding="18,6" Margin="8,0,0,0" IsEnabled="False" Click="Stop_Click"/>
             <Button Content="Create start.bat" Padding="12,6" Margin="20,0,0,0" Click="CreateBat_Click"/>
@@ -65,13 +86,13 @@
         </StackPanel>
 
         <!-- Console output -->
-        <TextBox x:Name="ConsoleBox" Grid.Row="5" IsReadOnly="True"
+        <TextBox x:Name="ConsoleBox" Grid.Row="6" IsReadOnly="True"
                  Background="#111" Foreground="#DDD" FontFamily="Consolas" FontSize="12"
                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                  TextWrapping="NoWrap" Padding="6"/>
 
         <!-- Command input -->
-        <Grid Grid.Row="6" Margin="0,8,0,0">
+        <Grid Grid.Row="7" Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>

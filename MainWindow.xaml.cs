@@ -13,7 +13,14 @@ public partial class MainWindow : Window
     private Process? _proc;
     private long _totalMb;
     private string? _lastLaunchArgs; // e.g. -jar paper-1.21.jar nogui
+    private string? _lastJava;       // java.exe used for the last start
     private int _versionLoadId;
+    private int _javaCheckId;
+
+    private List<JavaInfo> _javas = new();
+    private JavaInfo? _selectedJava;
+    private JavaInfo? _manualJava;
+    private int _requiredJava; // 0 = not known yet
 
     public MainWindow()
     {
@@ -76,13 +83,134 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---------- Versions ----------
+    // ---------- Startup ----------
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e) => await LoadVersionsAsync();
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        await ScanJavasAsync();
+        await LoadVersionsAsync();
+    }
+
+    // ---------- Java ----------
+
+    private async Task ScanJavasAsync()
+    {
+        JavaStatus.Foreground = Brushes.Gray;
+        JavaStatus.Text = "Scanning this PC for Java installations...";
+        JavaHelp.Visibility = Visibility.Collapsed;
+
+        _javas = await JavaManager.ScanAsync();
+
+        AppendLog($"Found {_javas.Count} Java installation(s):");
+        foreach (var j in _javas) AppendLog($"  Java {j.Major}: {j.Path}");
+
+        UpdateJavaStatus();
+    }
+
+    private async Task RefreshRequiredJavaAsync()
+    {
+        if (VersionBox.SelectedItem is not string mc)
+        {
+            _requiredJava = 0;
+            UpdateJavaStatus();
+            return;
+        }
+
+        int id = ++_javaCheckId;
+        JavaStatus.Foreground = Brushes.Gray;
+        JavaStatus.Text = "Checking which Java this version needs...";
+        JavaHelp.Visibility = Visibility.Collapsed;
+
+        int req = await JavaManager.GetRequiredMajorAsync(mc);
+        if (id != _javaCheckId) return; // version changed meanwhile
+
+        _requiredJava = req;
+        UpdateJavaStatus();
+    }
+
+    private static string Need(int req) => req <= 8 ? "Java 8" : $"Java {req} or newer";
+
+    private void UpdateJavaStatus()
+    {
+        JavaHelp.Visibility = Visibility.Collapsed;
+
+        if (_requiredJava == 0)
+        {
+            _selectedJava = null;
+            JavaStatus.Foreground = Brushes.Gray;
+            JavaStatus.Text = "Select a version to check which Java it needs.";
+            return;
+        }
+
+        // Manual choice wins over automatic detection
+        if (_manualJava != null)
+        {
+            _selectedJava = _manualJava;
+            bool ok = JavaManager.IsSuitable(_manualJava.Major, _requiredJava);
+            JavaStatus.Foreground = ok ? Brushes.SeaGreen : Brushes.DarkOrange;
+            JavaStatus.Text = ok
+                ? $"Using your chosen Java {_manualJava.Major}: {_manualJava.Path}"
+                : $"Warning: you chose Java {_manualJava.Major}, but this version needs {Need(_requiredJava)}. " +
+                  $"It may fail to start. ({_manualJava.Path})";
+            return;
+        }
+
+        _selectedJava = JavaManager.Pick(_javas, _requiredJava);
+
+        if (_selectedJava != null)
+        {
+            JavaStatus.Foreground = Brushes.SeaGreen;
+            JavaStatus.Text = $"Java {_selectedJava.Major} found (this version needs {Need(_requiredJava)}): {_selectedJava.Path}";
+            return;
+        }
+
+        int lts = JavaManager.NearestLts(_requiredJava);
+        JavaStatus.Foreground = Brushes.Firebrick;
+        JavaStatus.Text = $"This version needs {Need(_requiredJava)}, but it was not found on this PC." +
+                          (_requiredJava <= 8 && _javas.Count > 0
+                              ? " (Newer Java versions cannot run it.)"
+                              : "");
+        JavaLinkRun.Text = $"Download Java {lts} (Temurin)";
+        JavaLink.NavigateUri = new Uri($"https://adoptium.net/temurin/releases/?version={lts}");
+        JavaHelp.Visibility = Visibility.Visible;
+    }
+
+    private async void Rescan_Click(object sender, RoutedEventArgs e)
+    {
+        _manualJava = null;
+        await ScanJavasAsync();
+    }
+
+    private async void ChooseJava_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Select java.exe",
+            Filter = "java.exe|java.exe"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        int major = await JavaManager.DetectMajorAsync(dlg.FileName);
+        if (major == 0)
+        {
+            MessageBox.Show("That file does not look like a working Java.", "Java",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        _manualJava = new JavaInfo(dlg.FileName, major);
+        UpdateJavaStatus();
+    }
+
+    // ---------- Versions ----------
 
     private async void TypeBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (IsLoaded) await LoadVersionsAsync();
+    }
+
+    private async void VersionBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (IsLoaded) await RefreshRequiredJavaAsync();
     }
 
     private async Task LoadVersionsAsync()
@@ -123,14 +251,18 @@ public partial class MainWindow : Window
             MessageBox.Show("Select a server type and a version first.");
             return;
         }
-        if (!await JavaAvailableAsync())
+        if (_requiredJava == 0)
         {
+            MessageBox.Show("Still checking which Java this version needs. Try again in a moment.");
+            return;
+        }
+        if (_selectedJava == null)
+        {
+            int lts = JavaManager.NearestLts(_requiredJava);
             MessageBox.Show(
-                "Java was not found on this PC.\n\n" +
-                "Install a JDK from https://adoptium.net\n" +
-                "  - Minecraft 1.20.5 and newer: Java 21\n" +
-                "  - Minecraft 1.18 - 1.20.4: Java 17\n" +
-                "  - Older versions: Java 8 (1.16 and below)",
+                $"This version needs {Need(_requiredJava)}, but it was not found on this PC.\n\n" +
+                $"Download it from:\nhttps://adoptium.net/temurin/releases/?version={lts}\n\n" +
+                "Install it (you can untick \"Modify PATH variable\"), then click Re-scan in the launcher.",
                 "Java missing", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -138,6 +270,7 @@ public partial class MainWindow : Window
         string dir = FolderBox.Text.Trim();
         if (string.IsNullOrEmpty(dir)) return;
 
+        string java = _selectedJava.Path;
         SetRunning(true);
         var log = new Progress<string>(AppendLog);
 
@@ -145,11 +278,13 @@ public partial class MainWindow : Window
         {
             Directory.CreateDirectory(dir);
             AppendLog($"=== Preparing {type} {version} in {dir} ===");
-            string launch = await ServerProvider.PrepareAsync(type, version, dir, log);
+            AppendLog($"Using Java {_selectedJava.Major}: {java}");
+            string launch = await ServerProvider.PrepareAsync(type, version, dir, java, log);
             _lastLaunchArgs = launch;
+            _lastJava = java;
 
             File.WriteAllText(Path.Combine(dir, "eula.txt"), "eula=true\n");
-            LaunchServer(dir, launch);
+            LaunchServer(dir, java, launch);
         }
         catch (Exception ex)
         {
@@ -164,9 +299,9 @@ public partial class MainWindow : Window
         return $"-Xms1024M -Xmx{mb}M";
     }
 
-    private void LaunchServer(string dir, string launchArgs)
+    private void LaunchServer(string dir, string java, string launchArgs)
     {
-        var psi = new ProcessStartInfo("java", $"{RamArgs()} {launchArgs}")
+        var psi = new ProcessStartInfo(java, $"{RamArgs()} {launchArgs}")
         {
             WorkingDirectory = dir,
             UseShellExecute = false,
@@ -187,7 +322,7 @@ public partial class MainWindow : Window
             SetRunning(false);
         });
 
-        AppendLog($"=== Starting: java {psi.Arguments} ===");
+        AppendLog($"=== Starting: \"{java}\" {psi.Arguments} ===");
         _proc.Start();
         _proc.BeginOutputReadLine();
         _proc.BeginErrorReadLine();
@@ -228,14 +363,15 @@ public partial class MainWindow : Window
     private void SetRunning(bool running)
     {
         StartBtn.IsEnabled = !running;
-        StopBtn.IsEnabled = running && _proc != null;
+        StopBtn.IsEnabled = running;
         SendBtn.IsEnabled = running;
         CommandBox.IsEnabled = running;
         TypeBox.IsEnabled = !running;
         VersionBox.IsEnabled = !running;
         FolderBox.IsEnabled = !running;
         RamSlider.IsEnabled = !running;
-        if (running) StopBtn.IsEnabled = true;
+        RescanBtn.IsEnabled = !running;
+        ChooseJavaBtn.IsEnabled = !running;
     }
 
     // ---------- Misc buttons ----------
@@ -255,20 +391,20 @@ public partial class MainWindow : Window
 
     private void CreateBat_Click(object sender, RoutedEventArgs e)
     {
-        if (_lastLaunchArgs == null)
+        if (_lastLaunchArgs == null || _lastJava == null)
         {
-            MessageBox.Show("Start the server once first, so the launcher knows which files to use.",
+            MessageBox.Show("Start the server once first, so the launcher knows which files and Java to use.",
                 "start.bat", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         string dir = FolderBox.Text.Trim();
         Directory.CreateDirectory(dir);
-        string bat = $"@echo off\r\njava {RamArgs()} {_lastLaunchArgs}\r\npause\r\n";
+        string bat = $"@echo off\r\n\"{_lastJava}\" {RamArgs()} {_lastLaunchArgs}\r\npause\r\n";
         File.WriteAllText(Path.Combine(dir, "start.bat"), bat);
         AppendLog($"start.bat created in {dir}");
     }
 
-    private void Eula_Navigate(object sender, RequestNavigateEventArgs e)
+    private void Link_Navigate(object sender, RequestNavigateEventArgs e)
     {
         Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
         e.Handled = true;
@@ -282,24 +418,6 @@ public partial class MainWindow : Window
         if (ConsoleBox.Text.Length > 300_000)
             ConsoleBox.Text = ConsoleBox.Text[^150_000..];
         ConsoleBox.ScrollToEnd();
-    }
-
-    private static async Task<bool> JavaAvailableAsync()
-    {
-        try
-        {
-            using var p = Process.Start(new ProcessStartInfo("java", "-version")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true
-            });
-            if (p == null) return false;
-            await p.WaitForExitAsync();
-            return p.ExitCode == 0;
-        }
-        catch { return false; }
     }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
