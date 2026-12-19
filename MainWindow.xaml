@@ -69,13 +69,25 @@
             <TextBlock x:Name="RamWarn" TextWrapping="Wrap"/>
         </StackPanel>
 
-        <!-- EULA -->
-        <CheckBox x:Name="EulaCheck" Grid.Row="4" Margin="0,0,0,10" VerticalContentAlignment="Center">
-            <TextBlock>
-                I have read and accept the
-                <Hyperlink NavigateUri="https://aka.ms/MinecraftEULA" RequestNavigate="Link_Navigate">Minecraft EULA</Hyperlink>
-            </TextBlock>
-        </CheckBox>
+        <!-- EULA + tunnel -->
+        <StackPanel Grid.Row="4" Margin="0,0,0,10">
+            <CheckBox x:Name="EulaCheck" Margin="0,0,0,6" VerticalContentAlignment="Center">
+                <TextBlock>
+                    I have read and accept the
+                    <Hyperlink NavigateUri="https://aka.ms/MinecraftEULA" RequestNavigate="Link_Navigate">Minecraft EULA</Hyperlink>
+                </TextBlock>
+            </CheckBox>
+            <StackPanel Orientation="Horizontal">
+                <CheckBox x:Name="TunnelCheck" VerticalContentAlignment="Center">
+                    <TextBlock Text="Start a playit.gg tunnel with the server (friends can join without opening router ports)"/>
+                </CheckBox>
+                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center">
+                    <Hyperlink NavigateUri="https://playit.gg/account/tunnels" RequestNavigate="Link_Navigate">Tunnel dashboard</Hyperlink>
+                </TextBlock>
+            </StackPanel>
+            <TextBlock x:Name="TunnelHelp" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="20,3,0,0"
+                       Text="First time only: playit opens its own window with a link to connect your free account. Then, in the dashboard, create a &quot;Minecraft Java&quot; tunnel pointing to 127.0.0.1 and your server port (25565 by default). Friends join with the address the dashboard shows."/>
+        </StackPanel>
 
         <!-- Buttons -->
         <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,0,0,10">

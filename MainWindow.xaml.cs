@@ -11,6 +11,7 @@ namespace MCLauncher;
 public partial class MainWindow : Window
 {
     private Process? _proc;
+    private Process? _tunnel;
     private long _totalMb;
     private string? _lastLaunchArgs; // e.g. -jar paper-1.21.jar nogui
     private string? _lastJava;       // java.exe used for the last start
@@ -285,6 +286,8 @@ public partial class MainWindow : Window
 
             File.WriteAllText(Path.Combine(dir, "eula.txt"), "eula=true\n");
             LaunchServer(dir, java, launch);
+
+            if (TunnelCheck.IsChecked == true) await StartTunnelAsync(log);
         }
         catch (Exception ex)
         {
@@ -319,6 +322,7 @@ public partial class MainWindow : Window
         _proc.Exited += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             AppendLog("=== Server stopped ===");
+            StopTunnel();
             SetRunning(false);
         });
 
@@ -372,6 +376,40 @@ public partial class MainWindow : Window
         RamSlider.IsEnabled = !running;
         RescanBtn.IsEnabled = !running;
         ChooseJavaBtn.IsEnabled = !running;
+        TunnelCheck.IsEnabled = !running;
+    }
+
+    // ---------- Tunnel (playit.gg) ----------
+
+    private async Task StartTunnelAsync(IProgress<string> log)
+    {
+        try
+        {
+            AppendLog("=== Setting up the playit.gg tunnel ===");
+            await TunnelManager.EnsureInstalledAsync(log);
+            _tunnel = TunnelManager.Start(log);
+
+            if (_tunnel != null)
+            {
+                AppendLog("playit agent started in its own window. If this is your first time, follow the link it shows to connect your account.");
+                AppendLog("Your public address is shown in the playit window and in the Tunnel dashboard.");
+            }
+
+            // The server may have crashed while the agent was downloading
+            if (_proc is { HasExited: true }) StopTunnel();
+        }
+        catch (Exception ex)
+        {
+            AppendLog("Tunnel error (the server keeps running): " + ex.Message);
+        }
+    }
+
+    private void StopTunnel()
+    {
+        if (_tunnel == null) return;
+        AppendLog("Closing the playit agent...");
+        TunnelManager.Stop(_tunnel);
+        _tunnel = null;
     }
 
     // ---------- Misc buttons ----------
@@ -435,5 +473,7 @@ public partial class MainWindow : Window
             }
             catch { }
         }
+
+        StopTunnel();
     }
 }
